@@ -1,0 +1,5 @@
+/target/
+/result
+*.qcow2
+tmux-client-*.log
+
