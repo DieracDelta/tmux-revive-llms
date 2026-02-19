@@ -447,9 +447,9 @@ fn fallback_launch_command(tool: ToolKind, pane: &PaneSnapshot) -> String {
     match tool {
         ToolKind::Codex => {
             if full.contains("codex") {
-                pane.pane_full_command.clone()
+                normalize_llm_command(ToolKind::Codex, &pane.pane_full_command)
             } else if current.contains("codex") {
-                pane.pane_current_command.clone()
+                normalize_llm_command(ToolKind::Codex, &pane.pane_current_command)
             } else if history.contains("codex") {
                 "codex".to_string()
             } else {
@@ -458,9 +458,9 @@ fn fallback_launch_command(tool: ToolKind, pane: &PaneSnapshot) -> String {
         }
         ToolKind::Claude => {
             if full.contains("claude") || full.contains("ccn") {
-                pane.pane_full_command.clone()
+                normalize_llm_command(ToolKind::Claude, &pane.pane_full_command)
             } else if current.contains("claude") || current.contains("ccn") {
-                pane.pane_current_command.clone()
+                normalize_llm_command(ToolKind::Claude, &pane.pane_current_command)
             } else if history.contains("claude") || history.contains("ccn") {
                 "claude".to_string()
             } else {
@@ -487,6 +487,21 @@ fn normalize_restore_command(pane: &PaneSnapshot) -> String {
     }
 
     full.to_string()
+}
+
+fn normalize_llm_command(tool: ToolKind, cmd: &str) -> String {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return tool_name(tool).to_string();
+    }
+
+    let first = trimmed.split_whitespace().next().unwrap_or_default();
+    let base = first.rsplit('/').next().unwrap_or(first);
+    match tool {
+        ToolKind::Codex if base == "codex-raw" => "codex".to_string(),
+        ToolKind::Claude if base == ".claude-unwrapped" => "claude".to_string(),
+        _ => trimmed.to_string(),
+    }
 }
 
 fn infer_session_for_pane(pane: &PaneSnapshot, candidates: &[SessionCandidate]) -> InferenceResult {
@@ -1125,5 +1140,19 @@ mod tests {
         let pane = mk_pane("bash", "", "", "/repo");
         let cmd = normalize_restore_command(&pane);
         assert_eq!(cmd, "bash");
+    }
+
+    #[test]
+    fn normalizes_codex_raw_binary_to_codex_command() {
+        let pane = mk_pane("codex-raw", "codex-raw", "", "/repo");
+        let cmd = fallback_launch_command(ToolKind::Codex, &pane);
+        assert_eq!(cmd, "codex");
+    }
+
+    #[test]
+    fn normalizes_claude_unwrapped_binary_to_claude_command() {
+        let pane = mk_pane(".claude-unwrapped", ".claude-unwrapped", "", "/repo");
+        let cmd = fallback_launch_command(ToolKind::Claude, &pane);
+        assert_eq!(cmd, "claude");
     }
 }
