@@ -413,7 +413,7 @@ fn restore_single_pane(cfg: &AppConfig, pane: &PaneSnapshot, candidates: &[Sessi
                 ToolKind::Unknown => unreachable!(),
             }
         }
-        ToolKind::Unknown => pane.pane_full_command.clone(),
+        ToolKind::Unknown => normalize_restore_command(pane),
         ToolKind::Codex | ToolKind::Claude => {
             fallback_launch_command(inference.tool, pane)
         }
@@ -469,6 +469,24 @@ fn fallback_launch_command(tool: ToolKind, pane: &PaneSnapshot) -> String {
         }
         ToolKind::Unknown => pane.pane_full_command.clone(),
     }
+}
+
+fn normalize_restore_command(pane: &PaneSnapshot) -> String {
+    let full = pane.pane_full_command.trim();
+    if full.is_empty() {
+        return pane.pane_current_command.trim().to_string();
+    }
+
+    if let Some(first) = full.split_whitespace().next() {
+        if first.starts_with('-') && first.len() > 1 {
+            let shell = first.trim_start_matches('-');
+            if !shell.is_empty() {
+                return shell.to_string();
+            }
+        }
+    }
+
+    full.to_string()
 }
 
 fn infer_session_for_pane(pane: &PaneSnapshot, candidates: &[SessionCandidate]) -> InferenceResult {
@@ -1093,5 +1111,19 @@ mod tests {
         let pane = mk_pane("bash", "bash", "ran claude before detach", "/repo");
         let cmd = fallback_launch_command(ToolKind::Claude, &pane);
         assert_eq!(cmd, "claude");
+    }
+
+    #[test]
+    fn normalizes_login_shell_argv_for_unknown_pane() {
+        let pane = mk_pane("fish", "-fish", "", "/repo");
+        let cmd = normalize_restore_command(&pane);
+        assert_eq!(cmd, "fish");
+    }
+
+    #[test]
+    fn uses_current_command_when_full_command_empty() {
+        let pane = mk_pane("bash", "", "", "/repo");
+        let cmd = normalize_restore_command(&pane);
+        assert_eq!(cmd, "bash");
     }
 }
